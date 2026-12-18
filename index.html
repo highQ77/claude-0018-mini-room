@@ -1138,19 +1138,72 @@
     function chatVisible() { return !$('panel').hidden && !$('chatView').hidden; }
     function sysLine(text) {
       $('chatEmpty')?.remove();
-      const d = document.createElement('div'); d.className = 'sys'; d.textContent = text;
+      const d = document.createElement('div'); d.className = 'sys'; d.textContent = text; d.dataset.ts = Date.now();
       $('log').append(d); $('log').scrollTop = 1e9; lastSender = null;
     }
-    function addChat(fromId, name, text, mine) {
+    const msgHead = (name, ts, mine) => `<div class="msg-head"><span class="who">${esc(mine ? '你' : name)}</span><span class="ts">${fmtTime(new Date(ts))}</span></div>`;
+    // 顯示一則訊息 m = { id, from, name, text, ts }。比畫面上最後一則舊的（例如剛拿到的聊天紀錄），就依時間插到前面
+    function addChat(m, live) {
       $('chatEmpty')?.remove();
-      const now = Date.now();
-      const cont = lastSender === fromId && now - lastTs < 120000;
-      const d = document.createElement('div'); d.className = 'msg' + (mine ? ' mine' : '') + (cont ? ' cont' : '');
-      d.innerHTML = (cont ? '' : `<div class="msg-head"><span class="who">${esc(mine ? '你' : name)}</span><span class="ts">${fmtTime(new Date())}</span></div>`)
-        + `<div class="bubble">${esc(text)}</div>`;
-      $('log').append(d); $('log').scrollTop = 1e9;
-      lastSender = fromId; lastTs = now;
-      if (!mine && !chatVisible()) { unread++; $('unread').textContent = unread > 99 ? '99+' : unread; $('unread').hidden = false; }
+      const log = $('log'), mine = m.from === peer.id;
+      const d = document.createElement('div');
+      d.dataset.ts = m.ts; d.dataset.from = m.from; d.dataset.name = m.name;
+      const after = [...log.children].find(el => Number(el.dataset.ts) > m.ts);
+      if (!after) {
+        const cont = lastSender === m.from && m.ts - lastTs < 120000;
+        d.className = 'msg' + (mine ? ' mine' : '') + (cont ? ' cont' : '');
+        d.innerHTML = (cont ? '' : msgHead(m.name, m.ts, mine)) + `<div class="bubble">${esc(m.text)}</div>`;
+        log.append(d); log.scrollTop = 1e9;
+        lastSender = m.from; lastTs = m.ts;
+      } else {
+        d.className = 'msg' + (mine ? ' mine' : '');
+        d.innerHTML = msgHead(m.name, m.ts, mine) + `<div class="bubble">${esc(m.text)}</div>`;
+        log.insertBefore(d, after);
+        // 後面那則原本接在別人底下（省略了名字），現在中間插了一則，要把名字補回來
+        if (after.classList.contains('cont')) {
+          after.classList.remove('cont');
+          after.insertAdjacentHTML('afterbegin', msgHead(after.dataset.name, Number(after.dataset.ts), after.classList.contains('mine')));
+        }
+      }
+      if (live && !mine && !chatVisible()) { unread++; $('unread').textContent = unread > 99 ? '99+' : unread; $('unread').hidden = false; }
+    }
+
+    // ---------- 聊天紀錄 ----------
+    // 每個人都留一份自己看過的訊息；目錄主機另外留一份完整的，新成員加入時發給他。
+    // 目錄主機換人時，新主機先用自己那份，大家重新登記時再補上主機沒有的訊息，所以只要房間裡還有人，紀錄就不會斷。
+    const HISTORY_MAX = 200;     // 最多保留幾則
+    const chatLog = [];          // 自己看過的訊息，依時間排序
+    const seenMsg = new Set();   // 看過的訊息 id，避免同一則從直接連線和目錄主機各收到一次
+    const dirLog = [];           // （目錄主機用）房間的聊天紀錄
+    const dirSeen = new Set();
+    let msgSeq = 0;
+    // 整理收到的訊息；from、name 有給就以它為準（不相信對方自己填的）
+    function cleanMsg(m, from, name) {
+      if (!m || typeof m !== 'object' || typeof m.id !== 'string' || !m.text) return null;
+      const ts = Number(m.ts);
+      return {
+        id: m.id.slice(0, 100), from: String(from ?? m.from ?? '').slice(0, 80),
+        name: String(name ?? m.name ?? '成員').slice(0, 32), text: String(m.text).slice(0, 2000),
+        ts: Number.isFinite(ts) ? ts : Date.now(),
+      };
+    }
+    // 依時間插入，超過上限就丟掉最舊的；回傳這則有沒有留下來
+    function pushSorted(list, m) {
+      let i = list.length;
+      while (i > 0 && list[i - 1].ts > m.ts) i--;
+      list.splice(i, 0, m);
+      return list.length > HISTORY_MAX ? list.shift() !== m : true;
+    }
+    function receiveMsg(m, live) {
+      if (!m || seenMsg.has(m.id)) return;
+      seenMsg.add(m.id);
+      pushSorted(chatLog, m);
+      addChat(m, live);
+    }
+    function dirAdd(m) {
+      if (!m || dirSeen.has(m.id)) return false;
+      dirSeen.add(m.id);
+      return pushSorted(dirLog, m);
     }
 
     // ---------- 視訊格 ----------
@@ -1387,8 +1440,22 @@
       const p = new Peer(dirId);
       p.on('open', () => {
         dirPeer = p; dirMembers.clear(); dirClients.clear();
+        // 接手的聊天紀錄先用自己看過的，其他人重新登記時會補上缺的
+        dirLog.length = 0; dirSeen.clear(); chatLog.forEach(dirAdd);
         p.on('connection', (c) => {
           c.on('data', (d) => {
+            if (d?.t === 'chat') {  // 有人傳訊息：記下來，再轉給其他人（跟他沒有直接連線的人也收得到）
+              if (dirClients.get(c.peer) !== c || !String(d.m?.id).startsWith(c.peer + ':')) return;
+              const m = cleanMsg(d.m, c.peer, dirMembers.get(c.peer));
+              if (dirAdd(m)) dirClients.forEach((o, id) => id !== c.peer && o.open && o.send({ t: 'chat', m }));
+              return;
+            }
+            if (d?.t === 'sync') {  // 換主機後，成員補上主機沒有的訊息，再轉給其他人
+              if (dirClients.get(c.peer) !== c || !Array.isArray(d.list)) return;
+              const added = d.list.slice(-HISTORY_MAX).map(x => cleanMsg(x)).filter(dirAdd);
+              if (added.length) dirClients.forEach((o, id) => id !== c.peer && o.open && o.send({ t: 'chats', list: added }));
+              return;
+            }
             if (d?.t === 'bye') {
               if (dirClients.get(c.peer) !== c) return;
               dirMembers.delete(c.peer); dirClients.delete(c.peer);
@@ -1396,6 +1463,7 @@
               return;
             }
             if (d?.t !== 'register') return;
+            c.send({ t: 'history', list: dirLog });
             c.send({ t: 'members', list: [...dirMembers].filter(([id]) => id !== c.peer).map(([id, name]) => ({ id, name })) });
             dirMembers.set(c.peer, String(d.name).slice(0, 32));
             dirClients.set(c.peer, c);
@@ -1427,6 +1495,15 @@
       c.on('data', (d) => {
         if (d?.t === 'members') d.list.forEach(m => connectTo(m.id, m.name));
         else if (d?.t === 'roster') applyRoster(d.list, d.left);
+        else if (d?.t === 'chat') receiveMsg(cleanMsg(d.m), true);
+        else if (d?.t === 'chats' && Array.isArray(d.list)) d.list.forEach(x => receiveMsg(cleanMsg(x), false));
+        else if (d?.t === 'history' && Array.isArray(d.list)) {
+          // 目錄主機的完整紀錄：補上自己沒看過的，再把主機沒有的回傳給它（主機剛換人時會用到）
+          const have = new Set(d.list.map(x => x?.id));
+          d.list.forEach(x => receiveMsg(cleanMsg(x), false));
+          const missing = chatLog.filter(m => !have.has(m.id));
+          if (missing.length) c.send({ t: 'sync', list: missing });
+        }
       });
       c.on('close', () => { dirConn = null; if (!left) setTimeout(claimDirectory, 500 + Math.random() * 2000); });
       c.on('error', () => { dirConn = null; });
@@ -1453,7 +1530,7 @@
         } else if (d.t === 'state') {
           const s = info.get(c.peer); if (s) { s.mic = !!d.mic; s.cam = !!d.cam; refresh(c.peer); }
         } else if (d.t === 'msg') {
-          addChat(c.peer, info.get(c.peer)?.name || '成員', String(d.text).slice(0, 2000), false);
+          if (String(d.id).startsWith(c.peer + ':')) receiveMsg(cleanMsg(d, c.peer, info.get(c.peer)?.name || roster.get(c.peer)?.name), true);
         } else if (d.t === 'bye') {
           markGone(c.peer);
         }
@@ -1483,8 +1560,11 @@
       e.preventDefault();
       const text = $('chatInput').value.trim();
       if (!text) return;
-      conns.forEach(c => c.open && c.send({ t: 'msg', text }));
-      addChat('me', myName, text, true);
+      const m = { id: `${peer.id}:${++msgSeq}`, from: peer.id, name: myName, text, ts: Date.now() };
+      receiveMsg(m, true);
+      // 直接傳給連得上的人，同時交給目錄主機記錄和轉發；重複收到的訊息會依 id 略過
+      conns.forEach(c => c.open && c.send({ t: 'msg', id: m.id, text, ts: m.ts }));
+      if (dirConn?.open) dirConn.send({ t: 'chat', m });
       $('chatInput').value = ''; $('sendBtn').disabled = true;
     });
 
