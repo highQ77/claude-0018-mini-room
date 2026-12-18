@@ -1,0 +1,1476 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>會議室</title>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <style>
+    :root {
+      --bg: #0a0c10;
+      --surface: #12151b;
+      --surface-2: #191d25;
+      --surface-3: #222732;
+      --border: rgba(255, 255, 255, .07);
+      --border-strong: rgba(255, 255, 255, .12);
+      --text: #e8eaef;
+      --text-2: #a3abba;
+      --text-3: #6b7383;
+      --accent: #4c7dff;
+      --accent-hover: #6590ff;
+      --accent-soft: rgba(76, 125, 255, .14);
+      --danger: #e5484d;
+      --danger-hover: #f05a5f;
+      --success: #2fb47c;
+      --warning: #f0a53a;
+      --radius: 14px;
+      --shadow: 0 1px 0 rgba(255, 255, 255, .04) inset, 0 12px 32px -12px rgba(0, 0, 0, .6);
+      --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", "Segoe UI", sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      height: 100%;
+    }
+
+    body {
+      margin: 0;
+      font-family: var(--font);
+      font-size: 14px;
+      line-height: 1.5;
+      background: var(--bg);
+      color: var(--text);
+      -webkit-font-smoothing: antialiased;
+      overflow: hidden;
+    }
+
+    button,
+    input {
+      font: inherit;
+      color: inherit;
+    }
+
+    button {
+      cursor: pointer;
+      border: 0;
+      background: none;
+    }
+
+    svg.i {
+      width: 20px;
+      height: 20px;
+      flex: none;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    /* ---------- 大廳 ---------- */
+    #lobby {
+      height: 100%;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background: radial-gradient(1200px 600px at 50% -10%, rgba(76, 125, 255, .16), transparent 60%), var(--bg);
+    }
+
+    .lobby-card {
+      width: 100%;
+      max-width: 420px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 36px 32px 28px;
+      box-shadow: 0 30px 80px -30px rgba(0, 0, 0, .8);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 28px;
+    }
+
+    .brand-mark {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      display: grid;
+      place-items: center;
+      background: linear-gradient(135deg, #4c7dff, #7b5cff);
+      box-shadow: 0 6px 18px -6px rgba(76, 125, 255, .7);
+    }
+
+    .brand-mark svg {
+      width: 20px;
+      height: 20px;
+      color: #fff;
+    }
+
+    .brand-name {
+      font-weight: 600;
+      font-size: 15px;
+      letter-spacing: .2px;
+    }
+
+    .lobby-card h1 {
+      font-size: 22px;
+      font-weight: 650;
+      margin: 0 0 6px;
+      letter-spacing: -.2px;
+    }
+
+    .lobby-card p.sub {
+      margin: 0 0 26px;
+      color: var(--text-2);
+    }
+
+    .field {
+      margin-bottom: 16px;
+    }
+
+    .field label {
+      display: block;
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--text-2);
+      margin-bottom: 6px;
+    }
+
+    .input {
+      width: 100%;
+      height: 42px;
+      padding: 0 14px;
+      border-radius: 10px;
+      background: var(--surface-2);
+      border: 1px solid var(--border-strong);
+      outline: none;
+      transition: border-color .15s, box-shadow .15s;
+    }
+
+    .input::placeholder {
+      color: var(--text-3);
+    }
+
+    .input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+
+    .btn-primary {
+      width: 100%;
+      height: 44px;
+      border-radius: 10px;
+      background: var(--accent);
+      color: #fff;
+      font-weight: 600;
+      margin-top: 6px;
+      transition: background .15s, transform .05s;
+    }
+
+    .btn-primary:hover {
+      background: var(--accent-hover);
+    }
+
+    .btn-primary:active {
+      transform: translateY(1px);
+    }
+
+    .lobby-note {
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+      margin-top: 20px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: var(--surface-2);
+      color: var(--text-2);
+      font-size: 12.5px;
+    }
+
+    .lobby-note svg {
+      width: 16px;
+      height: 16px;
+      margin-top: 2px;
+      color: var(--text-3);
+    }
+
+    /* ---------- 會議畫面 ---------- */
+    #app {
+      height: 100%;
+      display: grid;
+      grid-template-rows: 56px 1fr 80px;
+      grid-template-columns: 1fr auto;
+      grid-template-areas: "top top" "stage panel" "ctrl ctrl";
+    }
+
+    .topbar {
+      grid-area: top;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 0 20px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .room-title {
+      font-weight: 600;
+      font-size: 15px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 40vw;
+    }
+
+    .divider-v {
+      width: 1px;
+      height: 18px;
+      background: var(--border-strong);
+    }
+
+    .meta {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--text-2);
+      font-size: 13px;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .meta svg {
+      width: 15px;
+      height: 15px;
+    }
+
+    .conn-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--warning);
+      box-shadow: 0 0 0 3px rgba(240, 165, 58, .18);
+    }
+
+    .conn-dot.ok {
+      background: var(--success);
+      box-shadow: 0 0 0 3px rgba(47, 180, 124, .18);
+    }
+
+    .topbar .spacer {
+      flex: 1;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 30px;
+      padding: 0 12px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text-2);
+      font-size: 12.5px;
+    }
+
+    .pill svg {
+      width: 14px;
+      height: 14px;
+    }
+
+    .stage {
+      grid-area: stage;
+      display: grid;
+      place-items: center;
+      padding: 16px;
+      min-width: 0;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    #grid {
+      --cols: 1;
+      --rows: 1;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 12px;
+      width: 100%;
+      max-width: calc((100vh - 56px - 80px - 32px - (var(--rows) - 1) * 12px) / var(--rows) * 16 / 9 * var(--cols) + (var(--cols) - 1) * 12px);
+    }
+
+    .tile {
+      position: relative;
+      width: calc((100% - (var(--cols) - 1) * 12px) / var(--cols));
+      aspect-ratio: 16 / 9;
+      border-radius: var(--radius);
+      overflow: hidden;
+      background: var(--surface-2);
+      box-shadow: var(--shadow);
+      isolation: isolate;
+    }
+
+    .tile::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      pointer-events: none;
+      box-shadow: inset 0 0 0 1px var(--border);
+      transition: box-shadow .15s;
+    }
+
+    .tile.speaking::after {
+      box-shadow: inset 0 0 0 2px var(--accent), 0 0 0 1px var(--accent);
+    }
+
+    .tile video {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      background: #000;
+    }
+
+    .tile[data-id="me"] video {
+      transform: scaleX(-1);
+    }
+
+    .tile .avatar-wrap {
+      position: absolute;
+      inset: 0;
+      display: none;
+      place-items: center;
+      background: radial-gradient(circle at 50% 40%, var(--surface-3), var(--surface-2));
+    }
+
+    .tile.cam-off .avatar-wrap {
+      display: grid;
+    }
+
+    .tile.cam-off video {
+      visibility: hidden;
+    }
+
+    .avatar {
+      width: 30%;
+      max-width: 96px;
+      aspect-ratio: 1;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      font-weight: 600;
+      font-size: clamp(16px, 2.4vw, 32px);
+      color: #fff;
+    }
+
+    .tile.speaking .avatar {
+      box-shadow: 0 0 0 4px rgba(76, 125, 255, .35);
+    }
+
+    .nameplate {
+      position: absolute;
+      left: 10px;
+      bottom: 10px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      max-width: calc(100% - 20px);
+      height: 28px;
+      padding: 0 10px;
+      border-radius: 8px;
+      background: rgba(10, 12, 16, .62);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      font-size: 12.5px;
+      font-weight: 500;
+    }
+
+    .nameplate .name {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .nameplate .mic-ind {
+      display: none;
+      color: #ff8a8d;
+    }
+
+    .nameplate .mic-ind svg {
+      width: 14px;
+      height: 14px;
+    }
+
+    .tile.mic-off .nameplate .mic-ind {
+      display: inline-flex;
+    }
+
+    /* ---------- 側欄 ---------- */
+    .panel {
+      grid-area: panel;
+      width: 360px;
+      margin: 16px 16px 16px 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .panel-head {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 10px 10px 10px 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .tab {
+      height: 32px;
+      padding: 0 12px;
+      border-radius: 8px;
+      color: var(--text-2);
+      font-weight: 500;
+      font-size: 13px;
+      transition: background .15s, color .15s;
+    }
+
+    .tab:hover {
+      color: var(--text);
+    }
+
+    .tab.active {
+      background: var(--surface-3);
+      color: var(--text);
+    }
+
+    .panel-head .spacer {
+      flex: 1;
+    }
+
+    .icon-btn {
+      width: 32px;
+      height: 32px;
+      display: grid;
+      place-items: center;
+      border-radius: 8px;
+      color: var(--text-2);
+    }
+
+    .icon-btn:hover {
+      background: var(--surface-3);
+      color: var(--text);
+    }
+
+    .icon-btn svg {
+      width: 18px;
+      height: 18px;
+    }
+
+    .panel-body {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    #log {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    #log::-webkit-scrollbar,
+    #people::-webkit-scrollbar {
+      width: 8px;
+    }
+
+    #log::-webkit-scrollbar-thumb,
+    #people::-webkit-scrollbar-thumb {
+      background: var(--surface-3);
+      border-radius: 8px;
+    }
+
+    .empty {
+      margin: auto;
+      text-align: center;
+      color: var(--text-3);
+      font-size: 13px;
+      padding: 24px;
+    }
+
+    .empty svg {
+      width: 28px;
+      height: 28px;
+      margin-bottom: 8px;
+      opacity: .7;
+    }
+
+    .msg {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      margin-top: 14px;
+    }
+
+    .msg.cont {
+      margin-top: 3px;
+    }
+
+    .msg.mine {
+      align-items: flex-end;
+    }
+
+    .msg-head {
+      display: flex;
+      gap: 8px;
+      align-items: baseline;
+      margin-bottom: 4px;
+      font-size: 12px;
+    }
+
+    .msg-head .who {
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .msg-head .ts {
+      color: var(--text-3);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .bubble {
+      max-width: 88%;
+      padding: 8px 12px;
+      border-radius: 12px;
+      background: var(--surface-3);
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .msg:not(.mine) .bubble {
+      border-top-left-radius: 4px;
+    }
+
+    .msg.mine .bubble {
+      background: var(--accent);
+      color: #fff;
+      border-top-right-radius: 4px;
+    }
+
+    .msg.cont:not(.mine) .bubble {
+      border-top-left-radius: 12px;
+    }
+
+    .msg.cont.mine .bubble {
+      border-top-right-radius: 12px;
+    }
+
+    .sys {
+      align-self: center;
+      margin: 14px 0 2px;
+      font-size: 12px;
+      color: var(--text-3);
+    }
+
+    .composer {
+      padding: 12px;
+      border-top: 1px solid var(--border);
+    }
+
+    .composer form {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 4px 4px 14px;
+      border-radius: 12px;
+      background: var(--surface-2);
+      border: 1px solid var(--border-strong);
+      transition: border-color .15s, box-shadow .15s;
+    }
+
+    .composer form:focus-within {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+
+    .composer input {
+      flex: 1;
+      min-width: 0;
+      height: 36px;
+      background: none;
+      border: 0;
+      outline: none;
+    }
+
+    .composer input::placeholder {
+      color: var(--text-3);
+    }
+
+    .send {
+      width: 36px;
+      height: 36px;
+      border-radius: 9px;
+      display: grid;
+      place-items: center;
+      background: var(--accent);
+      color: #fff;
+      transition: background .15s, opacity .15s;
+    }
+
+    .send:hover {
+      background: var(--accent-hover);
+    }
+
+    .send:disabled {
+      opacity: .35;
+      cursor: default;
+      background: var(--accent);
+    }
+
+    .send svg {
+      width: 17px;
+      height: 17px;
+    }
+
+    #people {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px;
+    }
+
+    .person {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 8px 10px;
+      border-radius: 10px;
+    }
+
+    .person:hover {
+      background: var(--surface-2);
+    }
+
+    .person .avatar {
+      width: 34px;
+      font-size: 13px;
+    }
+
+    .person .pname {
+      flex: 1;
+      min-width: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-weight: 500;
+    }
+
+    .person .pname small {
+      color: var(--text-3);
+      font-weight: 400;
+      margin-left: 4px;
+    }
+
+    .person .states {
+      display: flex;
+      gap: 6px;
+      color: var(--text-3);
+    }
+
+    .person .states svg {
+      width: 16px;
+      height: 16px;
+    }
+
+    .person .states .off {
+      color: #ff8a8d;
+    }
+
+    .people-head {
+      padding: 8px 10px 6px;
+      font-size: 11.5px;
+      letter-spacing: .4px;
+      text-transform: uppercase;
+      color: var(--text-3);
+      font-weight: 600;
+    }
+
+    /* ---------- 控制列 ---------- */
+    .controls {
+      grid-area: ctrl;
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      padding: 0 20px;
+      border-top: 1px solid var(--border);
+    }
+
+    .controls .left {
+      color: var(--text-2);
+      font-size: 13px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .controls .center,
+    .controls .right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .controls .right {
+      justify-content: flex-end;
+    }
+
+    .ctrl {
+      position: relative;
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      background: var(--surface-3);
+      color: var(--text);
+      transition: background .15s, transform .05s;
+    }
+
+    .ctrl:hover {
+      background: #2c3240;
+    }
+
+    .ctrl:active {
+      transform: scale(.96);
+    }
+
+    .ctrl.off {
+      background: var(--danger);
+      color: #fff;
+    }
+
+    .ctrl.off:hover {
+      background: var(--danger-hover);
+    }
+
+    .ctrl.active {
+      background: var(--accent-soft);
+      color: var(--accent-hover);
+    }
+
+    .ctrl.busy {
+      opacity: .6;
+      pointer-events: none;
+    }
+
+    .ctrl .badge {
+      position: absolute;
+      top: 2px;
+      right: 2px;
+      min-width: 18px;
+      height: 18px;
+      padding: 0 5px;
+      border-radius: 9px;
+      background: var(--accent);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 600;
+      display: grid;
+      place-items: center;
+      box-shadow: 0 0 0 2px var(--bg);
+    }
+
+    .ctrl-sep {
+      width: 1px;
+      height: 28px;
+      background: var(--border-strong);
+      margin: 0 6px;
+    }
+
+    .btn-leave {
+      height: 44px;
+      padding: 0 18px;
+      border-radius: 999px;
+      background: var(--danger);
+      color: #fff;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      transition: background .15s;
+    }
+
+    .btn-leave:hover {
+      background: var(--danger-hover);
+    }
+
+    .btn-leave svg {
+      transform: rotate(135deg);
+      width: 18px;
+      height: 18px;
+    }
+
+    /* tooltip */
+    [data-tip] {
+      position: relative;
+    }
+
+    [data-tip]:hover::before {
+      content: attr(data-tip);
+      position: absolute;
+      bottom: calc(100% + 10px);
+      left: 50%;
+      transform: translateX(-50%);
+      white-space: nowrap;
+      padding: 5px 9px;
+      border-radius: 7px;
+      background: #2c3240;
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 500;
+      pointer-events: none;
+      box-shadow: 0 6px 20px -6px rgba(0, 0, 0, .6);
+      z-index: 10;
+    }
+
+    /* toast */
+    #toasts {
+      position: fixed;
+      left: 50%;
+      bottom: 96px;
+      transform: translateX(-50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      z-index: 50;
+      pointer-events: none;
+    }
+
+    .toast {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 14px;
+      border-radius: 10px;
+      background: rgba(34, 39, 50, .92);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--border-strong);
+      box-shadow: 0 12px 30px -10px rgba(0, 0, 0, .7);
+      font-size: 13px;
+      animation: toastIn .2s ease-out;
+    }
+
+    .toast svg {
+      width: 16px;
+      height: 16px;
+      color: var(--text-2);
+    }
+
+    .toast.out {
+      animation: toastOut .2s ease-in forwards;
+    }
+
+    @keyframes toastIn {
+      from {
+        opacity: 0;
+        transform: translateY(8px);
+      }
+    }
+
+    @keyframes toastOut {
+      to {
+        opacity: 0;
+        transform: translateY(8px);
+      }
+    }
+
+    /* ---------- 響應式 ---------- */
+    @media (max-width: 900px) {
+      #app {
+        grid-template-columns: 1fr;
+        grid-template-areas: "top" "stage" "ctrl";
+      }
+
+      .panel {
+        position: fixed;
+        inset: 56px 0 80px 0;
+        width: auto;
+        margin: 0;
+        border-radius: 0;
+        border-left: 0;
+        border-right: 0;
+        z-index: 20;
+      }
+
+      .controls .left {
+        display: none;
+      }
+
+      .controls {
+        grid-template-columns: 1fr auto;
+      }
+
+      .ctrl {
+        width: 44px;
+        height: 44px;
+      }
+
+      .btn-leave span {
+        display: none;
+      }
+
+      .btn-leave {
+        width: 44px;
+        padding: 0;
+        justify-content: center;
+      }
+
+      .hide-sm {
+        display: none !important;
+      }
+    }
+  </style>
+</head>
+
+<body>
+
+  <!-- 大廳 -->
+  <section id="lobby">
+    <div class="lobby-card">
+      <div class="brand">
+        <div class="brand-mark"><svg class="i" viewBox="0 0 24 24">
+            <path d="m22 8-6 4 6 4V8Z" />
+            <rect width="14" height="12" x="2" y="6" rx="2" />
+          </svg></div>
+        <div class="brand-name">Mini 會議室</div>
+      </div>
+      <h1>加入會議</h1>
+      <p class="sub">輸入相同的房間名稱即可與他人進入同一場會議。</p>
+      <form id="joinForm">
+        <div class="field">
+          <label for="nameInput">顯示名稱</label>
+          <input class="input" id="nameInput" placeholder="例如：王小明" maxlength="32" autocomplete="nickname">
+        </div>
+        <div class="field">
+          <label for="roomInput">房間名稱</label>
+          <input class="input" id="roomInput" placeholder="例如：產品週會" maxlength="64" required>
+        </div>
+        <button class="btn-primary" type="submit">加入會議</button>
+      </form>
+      <div class="lobby-note">
+        <svg class="i" viewBox="0 0 24 24">
+          <rect width="18" height="11" x="3" y="11" rx="2" />
+          <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+        </svg>
+        <div>麥克風與鏡頭預設關閉，加入後可隨時開啟。影音與訊息皆以點對點加密傳輸，不經過中央伺服器。</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 會議 -->
+  <section id="app" hidden>
+    <header class="topbar">
+      <span class="conn-dot" id="connDot"></span>
+      <div class="room-title" id="roomTitle"></div>
+      <div class="divider-v hide-sm"></div>
+      <div class="meta hide-sm" id="connText">連線中…</div>
+      <div class="spacer"></div>
+      <div class="pill hide-sm"><svg class="i" viewBox="0 0 24 24">
+          <rect width="18" height="11" x="3" y="11" rx="2" />
+          <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+        </svg>端對端加密</div>
+      <div class="pill"><svg class="i" viewBox="0 0 24 24">
+          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+          <circle cx="9" cy="7" r="4" />
+          <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+          <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+        </svg><span id="countText">1</span></div>
+    </header>
+
+    <main class="stage">
+      <div id="grid"></div>
+    </main>
+
+    <aside class="panel" id="panel">
+      <div class="panel-head">
+        <button class="tab active" data-tab="chat">聊天</button>
+        <button class="tab" data-tab="people">成員 <span id="peopleCount">1</span></button>
+        <div class="spacer"></div>
+        <button class="icon-btn" id="closePanel" aria-label="關閉側欄"><svg class="i" viewBox="0 0 24 24">
+            <path d="M18 6 6 18" />
+            <path d="m6 6 12 12" />
+          </svg></button>
+      </div>
+      <div class="panel-body" id="chatView">
+        <div id="log">
+          <div class="empty" id="chatEmpty">
+            <svg class="i" viewBox="0 0 24 24">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+            </svg>
+            <div>還沒有訊息</div>
+            <div>訊息只會傳給目前在會議中的成員</div>
+          </div>
+        </div>
+        <div class="composer">
+          <form id="chatForm">
+            <input id="chatInput" placeholder="傳送訊息給所有人" autocomplete="off" maxlength="2000">
+            <button class="send" id="sendBtn" type="submit" disabled aria-label="送出"><svg class="i" viewBox="0 0 24 24">
+                <path d="m22 2-7 20-4-9-9-4Z" />
+                <path d="M22 2 11 13" />
+              </svg></button>
+          </form>
+        </div>
+      </div>
+      <div class="panel-body" id="peopleView" hidden>
+        <div id="people"></div>
+      </div>
+    </aside>
+
+    <footer class="controls">
+      <div class="left" id="clock"></div>
+      <div class="center">
+        <button class="ctrl off" id="micBtn" data-tip="開啟麥克風"></button>
+        <button class="ctrl off" id="camBtn" data-tip="開啟鏡頭"></button>
+        <div class="ctrl-sep hide-sm"></div>
+        <button class="ctrl" id="chatBtn" data-tip="聊天"><svg class="i" viewBox="0 0 24 24">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+          </svg><span class="badge" id="unread" hidden>0</span></button>
+        <button class="ctrl" id="peopleBtn" data-tip="成員"><svg class="i" viewBox="0 0 24 24">
+            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+            <circle cx="9" cy="7" r="4" />
+            <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+            <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+          </svg></button>
+        <button class="ctrl" id="linkBtn" data-tip="複製邀請連結"><svg class="i" viewBox="0 0 24 24">
+            <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+            <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+          </svg></button>
+      </div>
+      <div class="right">
+        <button class="btn-leave" id="leaveBtn"><svg class="i" viewBox="0 0 24 24">
+            <path
+              d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
+          </svg><span>離開</span></button>
+      </div>
+    </footer>
+  </section>
+
+  <div id="toasts"></div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const PREFIX = 'pjroom-';
+
+    // ---------- 圖示 ----------
+    const ICON = {
+      mic: '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/>',
+      micOff: '<line x1="2" x2="22" y1="2" y2="22"/><path d="M18.89 13.23A7.12 7.12 0 0 0 19 12v-2"/><path d="M5 10v2a7 7 0 0 0 12 5"/><path d="M15 9.34V5a3 3 0 0 0-5.68-1.33"/><path d="M9 9v3a3 3 0 0 0 5.12 2.12"/><line x1="12" x2="12" y1="19" y2="22"/>',
+      cam: '<path d="m22 8-6 4 6 4V8Z"/><rect width="14" height="12" x="2" y="6" rx="2"/>',
+      camOff: '<path d="M10.66 6H14a2 2 0 0 1 2 2v2.34l1 1L22 8v8"/><path d="M16 16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h2l10 10Z"/><line x1="2" x2="22" y1="2" y2="22"/>',
+      userIn: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" x2="19" y1="8" y2="14"/><line x1="22" x2="16" y1="11" y2="11"/>',
+      userOut: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="22" x2="16" y1="11" y2="11"/>',
+      check: '<path d="M20 6 9 17l-5-5"/>',
+      alert: '<circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/>',
+      msg: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+    };
+    const icon = (n) => `<svg class="i" viewBox="0 0 24 24">${ICON[n]}</svg>`;
+
+    // ---------- 狀態 ----------
+    let myName = '', roomName = '', dirId = '';
+    let peer = null, dirPeer = null, dirConn = null;
+    let localStream = null, audioCtx = null;
+    let left = false, startedAt = 0;
+
+    const conns = new Map();     // peerId -> DataConnection
+    const calls = new Map();     // peerId -> MediaConnection
+    const info = new Map();      // peerId -> { name, mic, cam, greeted }
+    const dirMembers = new Map();// （目錄主機用）peerId -> 暱稱
+
+    // ---------- 小工具 ----------
+    const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const fmtTime = (d) => d.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false });
+    function initials(name) {
+      name = (name || '?').trim();
+      if (/^[\x00-\x7F]+$/.test(name)) return name.split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+      return [...name][0];
+    }
+    function avatarColor(name) {
+      let h = 0; for (const c of name || '') h = (h * 31 + c.codePointAt(0)) % 360;
+      return `hsl(${h} 38% 44%)`;
+    }
+    function roomToId(room) {
+      return PREFIX + Array.from(new TextEncoder().encode(room)).map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+    function toast(text, ic = 'check') {
+      const t = document.createElement('div'); t.className = 'toast';
+      t.innerHTML = icon(ic) + `<span>${esc(text)}</span>`;
+      $('toasts').append(t);
+      setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 200); }, 3000);
+    }
+    function setConn(ok, text) { $('connDot').classList.toggle('ok', ok); $('connText').textContent = text; }
+
+    // ---------- 聊天 ----------
+    let lastSender = null, lastTs = 0, unread = 0;
+    function chatVisible() { return !$('panel').hidden && !$('chatView').hidden; }
+    function sysLine(text) {
+      $('chatEmpty')?.remove();
+      const d = document.createElement('div'); d.className = 'sys'; d.textContent = text;
+      $('log').append(d); $('log').scrollTop = 1e9; lastSender = null;
+    }
+    function addChat(fromId, name, text, mine) {
+      $('chatEmpty')?.remove();
+      const now = Date.now();
+      const cont = lastSender === fromId && now - lastTs < 120000;
+      const d = document.createElement('div'); d.className = 'msg' + (mine ? ' mine' : '') + (cont ? ' cont' : '');
+      d.innerHTML = (cont ? '' : `<div class="msg-head"><span class="who">${esc(mine ? '你' : name)}</span><span class="ts">${fmtTime(new Date())}</span></div>`)
+        + `<div class="bubble">${esc(text)}</div>`;
+      $('log').append(d); $('log').scrollTop = 1e9;
+      lastSender = fromId; lastTs = now;
+      if (!mine && !chatVisible()) { unread++; $('unread').textContent = unread > 99 ? '99+' : unread; $('unread').hidden = false; }
+    }
+
+    // ---------- 視訊格 ----------
+    const tileOf = (id) => document.querySelector(`.tile[data-id="${CSS.escape(id)}"]`);
+    function ensureTile(id) {
+      let t = tileOf(id);
+      if (t) return t;
+      t = document.createElement('div'); t.className = 'tile cam-off mic-off'; t.dataset.id = id;
+      t.innerHTML = `<video autoplay playsinline ${id === 'me' ? 'muted' : ''}></video>
+    <div class="avatar-wrap"><div class="avatar"></div></div>
+    <div class="nameplate"><span class="mic-ind">${icon('micOff')}</span><span class="name"></span></div>`;
+      if (id === 'me') $('grid').prepend(t); else $('grid').append(t);
+      layoutGrid();
+      return t;
+    }
+    function stateOf(id) {
+      if (id === 'me') return { name: myName, mic: !!real.audio, cam: !!real.video, me: true };
+      return info.get(id) || { name: '連線中…', mic: false, cam: false };
+    }
+    function renderTile(id) {
+      const t = tileOf(id); if (!t) return;
+      const s = stateOf(id);
+      t.classList.toggle('cam-off', !s.cam);
+      t.classList.toggle('mic-off', !s.mic);
+      t.querySelector('.name').textContent = s.me ? `${s.name}（你）` : s.name;
+      const av = t.querySelector('.avatar'); av.textContent = initials(s.name); av.style.background = avatarColor(s.name);
+    }
+    function setTileStream(id, stream) {
+      const v = ensureTile(id).querySelector('video');
+      if (v.srcObject !== stream) v.srcObject = stream;
+      renderTile(id);
+    }
+    function removeTile(id) { detachMeter(id); tileOf(id)?.remove(); layoutGrid(); }
+    function layoutGrid() {
+      const n = $('grid').children.length || 1;
+      const wide = innerWidth > 700;
+      const cols = wide ? (n <= 1 ? 1 : n <= 4 ? 2 : n <= 9 ? 3 : 4) : (n <= 2 ? 1 : 2);
+      const rows = Math.ceil(n / cols);
+      $('grid').style.setProperty('--cols', cols);
+      $('grid').style.setProperty('--rows', rows);
+    }
+    addEventListener('resize', layoutGrid);
+
+    // ---------- 成員列表 ----------
+    function renderPeople() {
+      const ids = ['me', ...conns.keys()];
+      $('countText').textContent = ids.length;
+      $('peopleCount').textContent = ids.length;
+      $('people').innerHTML = `<div class="people-head">會議中 · ${ids.length}</div>` + ids.map(id => {
+        const s = stateOf(id);
+        return `<div class="person">
+      <div class="avatar" style="background:${avatarColor(s.name)}">${esc(initials(s.name))}</div>
+      <div class="pname">${esc(s.name)}${s.me ? '<small>（你）</small>' : ''}</div>
+      <div class="states"><span class="${s.mic ? '' : 'off'}">${icon(s.mic ? 'mic' : 'micOff')}</span><span class="${s.cam ? '' : 'off'}">${icon(s.cam ? 'cam' : 'camOff')}</span></div>
+    </div>`;
+      }).join('');
+    }
+    function refresh(id) { renderTile(id); renderPeople(); }
+
+    // ---------- 說話偵測 ----------
+    const meters = new Map();
+    function attachMeter(id, stream) {
+      detachMeter(id);
+      if (!audioCtx || !stream?.getAudioTracks().length) return;
+      try {
+        const src = audioCtx.createMediaStreamSource(stream);
+        const an = audioCtx.createAnalyser(); an.fftSize = 512; an.smoothingTimeConstant = .6;
+        src.connect(an);
+        meters.set(id, { src, an, buf: new Uint8Array(an.frequencyBinCount) });
+      } catch (e) { }
+    }
+    function detachMeter(id) { const m = meters.get(id); if (m) { try { m.src.disconnect(); } catch (e) { } meters.delete(id); } }
+    setInterval(() => {
+      meters.forEach((m, id) => {
+        m.an.getByteFrequencyData(m.buf);
+        let sum = 0; for (const v of m.buf) sum += v;
+        const speaking = sum / m.buf.length > 14 && stateOf(id).mic;
+        tileOf(id)?.classList.toggle('speaking', speaking);
+      });
+    }, 150);
+
+    // ---------- 本機影音：先用空白軌道佔位，按下開啟時才要權限 ----------
+    const dummy = {}, real = {};
+    function makeDummyStream() {
+      const canvas = Object.assign(document.createElement('canvas'), { width: 320, height: 180 });
+      canvas.getContext('2d').fillRect(0, 0, 320, 180);
+      dummy.video = canvas.captureStream(1).getVideoTracks()[0];
+      dummy.audio = audioCtx.createMediaStreamDestination().stream.getAudioTracks()[0];
+      return new MediaStream([dummy.audio, dummy.video]);
+    }
+    function swapTrack(kind, newTrack) {
+      const old = localStream.getTracks().find(t => t.kind === kind);
+      if (old) localStream.removeTrack(old);
+      localStream.addTrack(newTrack);
+      calls.forEach(call => {
+        const sender = call.peerConnection?.getSenders().find(s => s.track?.kind === kind);
+        sender?.replaceTrack(newTrack).catch(() => { });
+      });
+      const v = tileOf('me')?.querySelector('video');
+      if (v) v.srcObject = new MediaStream(localStream.getTracks());
+      if (kind === 'audio') real.audio ? attachMeter('me', new MediaStream([real.audio])) : detachMeter('me');
+    }
+    function broadcastState() {
+      conns.forEach(c => c.open && c.send({ t: 'state', mic: !!real.audio, cam: !!real.video }));
+      refresh('me'); updateMediaButtons();
+    }
+    async function toggleMedia(kind) {
+      const btn = kind === 'audio' ? $('micBtn') : $('camBtn');
+      if (btn.classList.contains('busy')) return;
+      btn.classList.add('busy');
+      try {
+        if (real[kind]) {
+          real[kind].stop(); delete real[kind];
+          swapTrack(kind, dummy[kind]);
+        } else {
+          try {
+            const s = await navigator.mediaDevices.getUserMedia(kind === 'video'
+              ? { video: { width: { ideal: 1280 }, height: { ideal: 720 } } }
+              : { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+            const track = s.getTracks()[0];
+            real[kind] = track;
+            track.onended = () => { if (real[kind] === track) { delete real[kind]; swapTrack(kind, dummy[kind]); broadcastState(); } };
+            swapTrack(kind, track);
+          } catch (e) {
+            toast(kind === 'audio' ? '無法使用麥克風：權限被拒或找不到裝置' : '無法使用鏡頭：權限被拒或找不到裝置', 'alert');
+          }
+        }
+      } finally {
+        btn.classList.remove('busy');
+        broadcastState();
+      }
+    }
+    function updateMediaButtons() {
+      const mic = !!real.audio, cam = !!real.video;
+      $('micBtn').innerHTML = icon(mic ? 'mic' : 'micOff'); $('micBtn').classList.toggle('off', !mic);
+      $('micBtn').dataset.tip = mic ? '關閉麥克風' : '開啟麥克風';
+      $('camBtn').innerHTML = icon(cam ? 'cam' : 'camOff'); $('camBtn').classList.toggle('off', !cam);
+      $('camBtn').dataset.tip = cam ? '關閉鏡頭' : '開啟鏡頭';
+    }
+
+    // ---------- 加入 ----------
+    function join(e) {
+      e.preventDefault();
+      myName = $('nameInput').value.trim() || '訪客 ' + Math.floor(Math.random() * 900 + 100);
+      roomName = $('roomInput').value.trim();
+      if (!roomName) return;
+      dirId = roomToId(roomName);
+      localStorage.setItem('pj-name', myName);
+
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      localStream = makeDummyStream();
+
+      $('lobby').hidden = true; $('app').hidden = false;
+      $('roomTitle').textContent = roomName;
+      document.title = `${roomName} · 會議室`;
+      if (innerWidth <= 900) $('panel').hidden = true;
+      updateMediaButtons(); syncPanelButtons();
+      setTileStream('me', localStream);
+      renderPeople();
+      setConn(false, '連線中…');
+
+      peer = new Peer();
+      peer.on('open', () => {
+        setConn(true, '已連線');
+        startedAt = Date.now();
+        history.replaceState(null, '', '?room=' + encodeURIComponent(roomName));
+        sysLine(`你已加入「${roomName}」`);
+        claimDirectory();
+      });
+      peer.on('connection', setupData);
+      peer.on('call', (call) => { call.answer(localStream); setupCall(call); });
+      peer.on('disconnected', () => { if (!left) { setConn(false, '重新連線中…'); peer.reconnect(); } });
+      peer.on('error', (err) => {
+        if (err.type === 'peer-unavailable' && err.message.includes(dirId)) setTimeout(claimDirectory, 500 + Math.random() * 2000);
+        else if (err.type !== 'peer-unavailable') toast('連線錯誤：' + err.type, 'alert');
+      });
+    }
+
+    // ---------- 目錄主機（記錄房間成員） ----------
+    function claimDirectory() {
+      if (left || dirPeer || dirConn) return;
+      const p = new Peer(dirId);
+      p.on('open', () => {
+        dirPeer = p; dirMembers.clear();
+        p.on('connection', (c) => {
+          c.on('data', (d) => {
+            if (d?.t !== 'register') return;
+            c.send({ t: 'members', list: [...dirMembers].filter(([id]) => id !== c.peer).map(([id, name]) => ({ id, name })) });
+            dirMembers.set(c.peer, d.name);
+          });
+          c.on('close', () => dirMembers.delete(c.peer));
+        });
+        connectDirectory();
+      });
+      p.on('error', (e) => {
+        p.destroy();
+        if (e.type === 'unavailable-id') connectDirectory(); else setTimeout(claimDirectory, 2000);
+      });
+    }
+    function connectDirectory() {
+      if (left || dirConn) return;
+      const c = peer.connect(dirId, { reliable: true });
+      dirConn = c;
+      c.on('open', () => c.send({ t: 'register', name: myName }));
+      c.on('data', (d) => { if (d?.t === 'members') d.list.forEach(m => connectTo(m.id, m.name)); });
+      c.on('close', () => { dirConn = null; if (!left) setTimeout(claimDirectory, 500 + Math.random() * 2000); });
+      c.on('error', () => { dirConn = null; });
+    }
+
+    // ---------- 成員之間直接連線 ----------
+    function connectTo(id, name) {
+      if (id === peer.id || conns.has(id)) return;
+      if (name && !info.has(id)) info.set(id, { name, mic: false, cam: false });
+      setupData(peer.connect(id, { reliable: true }));
+      setupCall(peer.call(id, localStream));
+    }
+    function setupData(c) {
+      conns.set(c.peer, c);
+      ensureTile(c.peer); refresh(c.peer);
+      c.on('open', () => c.send({ t: 'hi', name: myName, mic: !!real.audio, cam: !!real.video }));
+      c.on('data', (d) => {
+        if (!d || typeof d !== 'object') return;
+        if (d.t === 'hi') {
+          const prev = info.get(c.peer);
+          info.set(c.peer, { name: String(d.name).slice(0, 32), mic: !!d.mic, cam: !!d.cam, greeted: true });
+          if (!prev?.greeted) { sysLine(`${d.name} 加入了會議`); toast(`${d.name} 加入了會議`, 'userIn'); }
+          refresh(c.peer);
+        } else if (d.t === 'state') {
+          const s = info.get(c.peer); if (s) { s.mic = !!d.mic; s.cam = !!d.cam; refresh(c.peer); }
+        } else if (d.t === 'msg') {
+          addChat(c.peer, info.get(c.peer)?.name || '成員', String(d.text).slice(0, 2000), false);
+        }
+      });
+      c.on('close', () => removePeer(c.peer));
+      c.on('error', () => removePeer(c.peer));
+    }
+    function setupCall(call) {
+      calls.set(call.peer, call);
+      call.on('stream', (s) => { setTileStream(call.peer, s); attachMeter(call.peer, s); });
+    }
+    function removePeer(id) {
+      if (!conns.has(id)) return;
+      conns.delete(id);
+      calls.get(id)?.close(); calls.delete(id);
+      removeTile(id);
+      const name = info.get(id)?.name || '某位成員';
+      info.delete(id);
+      sysLine(`${name} 離開了會議`); toast(`${name} 離開了會議`, 'userOut');
+      renderPeople();
+    }
+
+    // ---------- 聊天送出 ----------
+    $('chatInput').addEventListener('input', () => { $('sendBtn').disabled = !$('chatInput').value.trim(); });
+    $('chatForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const text = $('chatInput').value.trim();
+      if (!text) return;
+      conns.forEach(c => c.open && c.send({ t: 'msg', text }));
+      addChat('me', myName, text, true);
+      $('chatInput').value = ''; $('sendBtn').disabled = true;
+    });
+
+    // ---------- 側欄 ----------
+    function showPanel(tab) {
+      $('panel').hidden = false;
+      document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+      $('chatView').hidden = tab !== 'chat';
+      $('peopleView').hidden = tab !== 'people';
+      if (tab === 'chat') { unread = 0; $('unread').hidden = true; setTimeout(() => $('chatInput').focus(), 0); }
+      syncPanelButtons();
+    }
+    function hidePanel() { $('panel').hidden = true; syncPanelButtons(); }
+    function syncPanelButtons() {
+      const open = !$('panel').hidden;
+      $('chatBtn').classList.toggle('active', open && !$('chatView').hidden);
+      $('peopleBtn').classList.toggle('active', open && !$('peopleView').hidden);
+      layoutGrid();
+    }
+    function togglePanel(tab) {
+      const showing = !$('panel').hidden && !$(tab + 'View').hidden;
+      showing ? hidePanel() : showPanel(tab);
+    }
+    document.querySelectorAll('.tab').forEach(b => b.onclick = () => showPanel(b.dataset.tab));
+    $('closePanel').onclick = hidePanel;
+    $('chatBtn').onclick = () => togglePanel('chat');
+    $('peopleBtn').onclick = () => togglePanel('people');
+
+    // ---------- 控制列 ----------
+    $('joinForm').addEventListener('submit', join);
+    $('micBtn').onclick = () => toggleMedia('audio');
+    $('camBtn').onclick = () => toggleMedia('video');
+    $('linkBtn').onclick = async () => {
+      const url = location.origin + location.pathname + '?room=' + encodeURIComponent(roomName);
+      try { await navigator.clipboard.writeText(url); toast('邀請連結已複製'); }
+      catch { prompt('邀請連結：', url); }
+    };
+    function leave() {
+      if (left) return;
+      left = true;
+      conns.forEach(c => c.close()); calls.forEach(c => c.close());
+      dirPeer?.destroy(); peer?.destroy();
+      Object.values(real).forEach(t => t.stop());
+      localStream?.getTracks().forEach(t => t.stop());
+    }
+    $('leaveBtn').onclick = () => { leave(); location.href = location.pathname + '?room=' + encodeURIComponent(roomName); };
+    addEventListener('beforeunload', leave);
+
+    // 快速鍵：⌘/Ctrl + D 麥克風、⌘/Ctrl + E 鏡頭
+    addEventListener('keydown', (e) => {
+      if ($('app').hidden || !(e.metaKey || e.ctrlKey)) return;
+      if (e.key.toLowerCase() === 'd') { e.preventDefault(); toggleMedia('audio'); }
+      if (e.key.toLowerCase() === 'e') { e.preventDefault(); toggleMedia('video'); }
+    });
+
+    // 會議時間
+    setInterval(() => {
+      if (!startedAt) return;
+      const s = Math.floor((Date.now() - startedAt) / 1000);
+      const hh = String(Math.floor(s / 3600)).padStart(2, '0'), mm = String(Math.floor(s / 60) % 60).padStart(2, '0'), ss = String(s % 60).padStart(2, '0');
+      $('clock').textContent = `${fmtTime(new Date())}  ·  ${hh}:${mm}:${ss}`;
+    }, 1000);
+
+    // 預填
+    $('nameInput').value = localStorage.getItem('pj-name') || '';
+    $('roomInput').value = new URLSearchParams(location.search).get('room') || '';
+    ($('nameInput').value ? $('roomInput') : $('nameInput')).focus();
+  </script>
+</body>
+
+</html>
