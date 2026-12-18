@@ -1102,6 +1102,13 @@
     const calls = new Map();     // peerId -> MediaConnection
     const info = new Map();      // peerId -> { name, mic, cam, greeted }
     const dirMembers = new Map();// （目錄主機用）peerId -> 暱稱
+    const dirClients = new Map();// （目錄主機用）peerId -> 跟目錄主機的連線
+    const roster = new Map();    // 目錄主機發來的名單：peerId -> { name, since }
+    const announced = new Set(); // 已經提示過「加入了會議」的 peerId
+    const gone = new Set();      // 已經主動說要離開的 peerId（不會再回來，peerId 每次都不同）
+    let rosterIds = new Set();   // 最新一份名單裡的 peerId
+    const ROSTER_GRACE = 8000;   // 名單裡少了某人，等這麼久還沒回來才當作離開（避開主持人交接的空檔）
+    const DIRECT_TIMEOUT = 15000;// 在名單上卻這麼久都沒直接連上，就標示「無法直接連線」
 
     // ---------- 小工具 ----------
     const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1161,7 +1168,7 @@
     }
     function stateOf(id) {
       if (id === 'me') return { name: myName, mic: !!real.audio, cam: !!real.video, me: true };
-      return info.get(id) || { name: '連線中…', mic: false, cam: false };
+      return info.get(id) || { name: roster.get(id)?.name || '連線中…', mic: false, cam: false };
     }
     function renderTile(id) {
       const t = tileOf(id); if (!t) return;
@@ -1188,18 +1195,70 @@
     addEventListener('resize', layoutGrid);
 
     // ---------- 成員列表 ----------
+    // 列表 = 自己 + 直接連上的人 + 目錄主機名單上的人（就算直接連不上也會列出）
     function renderPeople() {
-      const ids = ['me', ...conns.keys()];
+      const ids = ['me', ...new Set([...conns.keys(), ...roster.keys()])];
       $('countText').textContent = ids.length;
       $('peopleCount').textContent = ids.length;
       $('people').innerHTML = `<div class="people-head">會議中 · ${ids.length}</div>` + ids.map(id => {
         const s = stateOf(id);
+        let note = s.me ? '（你）' : '';
+        if (!s.me && !conns.has(id)) note = Date.now() - (roster.get(id)?.since || 0) > DIRECT_TIMEOUT ? '（無法直接連線）' : '（連線中…）';
         return `<div class="person">
       <div class="avatar" style="background:${avatarColor(s.name)}">${esc(initials(s.name))}</div>
-      <div class="pname">${esc(s.name)}${s.me ? '<small>（你）</small>' : ''}</div>
+      <div class="pname">${esc(s.name)}${note ? `<small>${note}</small>` : ''}</div>
       <div class="states"><span class="${s.mic ? '' : 'off'}">${icon(s.mic ? 'mic' : 'micOff')}</span><span class="${s.cam ? '' : 'off'}">${icon(s.cam ? 'cam' : 'camOff')}</span></div>
     </div>`;
       }).join('');
+    }
+    function announceJoin(id, name) {
+      if (announced.has(id)) return;
+      announced.add(id);
+      sysLine(`${name} 加入了會議`); toast(`${name} 加入了會議`, 'userIn');
+    }
+    // 直接連線和名單上都沒有這個人了，才算真的離開
+    function announceLeaveIfGone(id, name) {
+      if (!announced.has(id) || conns.has(id) || roster.has(id)) return;
+      announced.delete(id);
+      sysLine(`${name} 離開了會議`); toast(`${name} 離開了會議`, 'userOut');
+    }
+    // 某人主動離開：馬上從列表移除，不用等連線逾時
+    function markGone(id) {
+      id = String(id);
+      if (id === peer.id) return;
+      gone.add(id);
+      const name = info.get(id)?.name || roster.get(id)?.name || '某位成員';
+      roster.delete(id); rosterIds.delete(id);
+      if (conns.has(id)) { conns.get(id).close(); removePeer(id); }
+      else { announceLeaveIfGone(id, name); renderPeople(); }
+    }
+    function applyRoster(list, left) {
+      if (Array.isArray(left)) left.forEach(markGone);
+      if (!Array.isArray(list)) return;
+      const ids = new Set();
+      list.forEach(m => {
+        if (!m || m.id === peer.id || gone.has(String(m.id))) return;
+        const id = String(m.id), name = String(m.name).slice(0, 32);
+        ids.add(id);
+        if (!roster.has(id)) {
+          roster.set(id, { name, since: Date.now() });
+          if (!conns.has(id)) setTimeout(renderPeople, DIRECT_TIMEOUT + 100);
+        }
+        announceJoin(id, info.get(id)?.name || name);
+      });
+      rosterIds = ids;
+      roster.forEach((r, id) => {
+        if (ids.has(id) || r.dropping) return;
+        r.dropping = true;
+        setTimeout(() => {
+          r.dropping = false;
+          if (rosterIds.has(id) || roster.get(id) !== r) return;
+          roster.delete(id);
+          announceLeaveIfGone(id, info.get(id)?.name || r.name);
+          renderPeople();
+        }, ROSTER_GRACE);
+      });
+      renderPeople();
     }
     function refresh(id) { renderTile(id); renderPeople(); }
 
@@ -1327,14 +1386,26 @@
       if (left || dirPeer || dirConn) return;
       const p = new Peer(dirId);
       p.on('open', () => {
-        dirPeer = p; dirMembers.clear();
+        dirPeer = p; dirMembers.clear(); dirClients.clear();
         p.on('connection', (c) => {
           c.on('data', (d) => {
+            if (d?.t === 'bye') {
+              if (dirClients.get(c.peer) !== c) return;
+              dirMembers.delete(c.peer); dirClients.delete(c.peer);
+              broadcastRoster([c.peer]);
+              return;
+            }
             if (d?.t !== 'register') return;
             c.send({ t: 'members', list: [...dirMembers].filter(([id]) => id !== c.peer).map(([id, name]) => ({ id, name })) });
-            dirMembers.set(c.peer, d.name);
+            dirMembers.set(c.peer, String(d.name).slice(0, 32));
+            dirClients.set(c.peer, c);
+            broadcastRoster();
           });
-          c.on('close', () => dirMembers.delete(c.peer));
+          c.on('close', () => {
+            if (dirClients.get(c.peer) !== c) return;
+            dirMembers.delete(c.peer); dirClients.delete(c.peer);
+            broadcastRoster();
+          });
         });
         connectDirectory();
       });
@@ -1343,12 +1414,20 @@
         if (e.type === 'unavailable-id') connectDirectory(); else setTimeout(claimDirectory, 2000);
       });
     }
+    // （目錄主機用）有人加入或離開時，把完整名單發給所有人；left 是主動離開的人，大家可以馬上移除
+    function broadcastRoster(left = []) {
+      const list = [...dirMembers].map(([id, name]) => ({ id, name }));
+      dirClients.forEach(c => c.open && c.send({ t: 'roster', list, left }));
+    }
     function connectDirectory() {
       if (left || dirConn) return;
       const c = peer.connect(dirId, { reliable: true });
       dirConn = c;
       c.on('open', () => c.send({ t: 'register', name: myName }));
-      c.on('data', (d) => { if (d?.t === 'members') d.list.forEach(m => connectTo(m.id, m.name)); });
+      c.on('data', (d) => {
+        if (d?.t === 'members') d.list.forEach(m => connectTo(m.id, m.name));
+        else if (d?.t === 'roster') applyRoster(d.list, d.left);
+      });
       c.on('close', () => { dirConn = null; if (!left) setTimeout(claimDirectory, 500 + Math.random() * 2000); });
       c.on('error', () => { dirConn = null; });
     }
@@ -1367,14 +1446,16 @@
       c.on('data', (d) => {
         if (!d || typeof d !== 'object') return;
         if (d.t === 'hi') {
-          const prev = info.get(c.peer);
-          info.set(c.peer, { name: String(d.name).slice(0, 32), mic: !!d.mic, cam: !!d.cam, greeted: true });
-          if (!prev?.greeted) { sysLine(`${d.name} 加入了會議`); toast(`${d.name} 加入了會議`, 'userIn'); }
+          const name = String(d.name).slice(0, 32);
+          info.set(c.peer, { name, mic: !!d.mic, cam: !!d.cam, greeted: true });
+          announceJoin(c.peer, name);
           refresh(c.peer);
         } else if (d.t === 'state') {
           const s = info.get(c.peer); if (s) { s.mic = !!d.mic; s.cam = !!d.cam; refresh(c.peer); }
         } else if (d.t === 'msg') {
           addChat(c.peer, info.get(c.peer)?.name || '成員', String(d.text).slice(0, 2000), false);
+        } else if (d.t === 'bye') {
+          markGone(c.peer);
         }
       });
       c.on('close', () => removePeer(c.peer));
@@ -1389,9 +1470,10 @@
       conns.delete(id);
       calls.get(id)?.close(); calls.delete(id);
       removeTile(id);
-      const name = info.get(id)?.name || '某位成員';
+      const name = info.get(id)?.name || roster.get(id)?.name || '某位成員';
       info.delete(id);
-      sysLine(`${name} 離開了會議`); toast(`${name} 離開了會議`, 'userOut');
+      // 直接連線斷了，但名單上還有他（例如網路問題），就繼續列出，不提示離開
+      announceLeaveIfGone(id, name);
       renderPeople();
     }
 
@@ -1440,9 +1522,18 @@
       try { await navigator.clipboard.writeText(url); toast('邀請連結已複製'); }
       catch { prompt('邀請連結：', url); }
     };
+    // 離開（按「離開」按鈕、關分頁、重新整理都會執行）
     function leave() {
       if (left) return;
       left = true;
+      // 先主動告訴大家「我要離開了」，對方就能馬上把我移除，不用等連線逾時
+      try {
+        conns.forEach(c => c.open && c.send({ t: 'bye' }));
+        if (dirPeer) {  // 我是目錄主機：直接通知所有人（包含跟我沒有直接連線的人）
+          dirMembers.delete(peer.id); dirClients.delete(peer.id);
+          broadcastRoster([peer.id]);
+        } else if (dirConn?.open) dirConn.send({ t: 'bye' });
+      } catch (e) { }
       conns.forEach(c => c.close()); calls.forEach(c => c.close());
       dirPeer?.destroy(); peer?.destroy();
       Object.values(real).forEach(t => t.stop());
@@ -1450,6 +1541,7 @@
     }
     $('leaveBtn').onclick = () => { leave(); location.href = location.pathname + '?room=' + encodeURIComponent(roomName); };
     addEventListener('beforeunload', leave);
+    addEventListener('pagehide', leave);  // 手機和 Safari 關分頁時不一定會觸發 beforeunload
 
     // 快速鍵：⌘/Ctrl + D 麥克風、⌘/Ctrl + E 鏡頭
     addEventListener('keydown', (e) => {
